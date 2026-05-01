@@ -1,6 +1,17 @@
-# 经济学院辩论赛投票系统
+# 辩论赛投票系统
 
 一个基于 Flask 的实时辩论赛投票系统，支持观众投票、实时计分、管理员后台管理等功能。
+
+## 功能展示
+
+### 管理后台
+![管理后台](screenshots/admin.png)
+
+### 投票页面
+![投票页面](screenshots/vote.png)
+
+### 展示页面
+![展示页面](screenshots/display.png)
 
 ## 功能特性
 
@@ -32,12 +43,12 @@
 - Flask 2.0+
 - Pillow 9.0+
 
-## 安装步骤
+## 快速开始
 
 ### 1. 克隆项目
 
 ```bash
-git clone https://github.com/YOUR_USERNAME/debate-voting-system.git
+git clone https://github.com/ZYFUP/debate-voting-system.git
 cd debate-voting-system
 ```
 
@@ -86,6 +97,10 @@ debate-voting-system/
 ├── .env.example          # 环境变量示例
 ├── .gitignore            # Git忽略文件
 ├── README.md             # 项目说明
+├── screenshots/          # 项目截图
+│   ├── admin.png
+│   ├── vote.png
+│   └── display.png
 ├── static/
 │   └── style.css         # 样式文件
 └── templates/
@@ -261,14 +276,6 @@ A: 存储在 SQLite 数据库的 `vote_records` 表中。
 - `voter_hash`: 投票者哈希（IP+指纹）
 - `voted_at`: 投票时间
 
-### 扩展建议
-
-- 添加用户注册登录系统
-- 支持评委打分
-- 导出投票数据为 Excel
-- 添加弹幕功能
-- 支持多语言
-
 ## 许可证
 
 MIT License
@@ -281,4 +288,3 @@ ZYFUP
 
 - Flask 框架
 - Pillow 图像处理库
-- 所有贡献者

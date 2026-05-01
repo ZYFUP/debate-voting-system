@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-辩论赛投票系统 - 经济学院
+辩论赛投票
 """
 
 from flask import Flask, render_template, request, jsonify, session
