@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>辩论赛展示 - 经济学院</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body class="display-page">
+    <nav class="navbar">
+        <div class="container">
+            <h1>经济学院辩论赛</h1>
+            <div class="debate-selector navbar-selector">
+                <select id="debateSelect" onchange="loadDebate()">
+                    <option value="">请选择...</option>
+                </select>
+            </div>
+        </div>
+    </nav>
+
+    <div class="display-container">
+        <!-- 辩论赛内容区域 -->
+        <div id="debateContent" class="debate-info" style="display: none;">
+            <div id="votingStatusBanner" style="text-align: center; font-size: 24px; font-weight: bold; margin-bottom: 15px;"></div>
+            <div class="debate-topic" id="totalTopic"></div>
+
+            <!-- 对抗条 -->
+            <div class="battle-bar-container">
+                <div class="battle-bar">
+                    <div class="battle-side battle-side-left">
+                        <div class="battle-label">正方</div>
+                        <div class="battle-score-wrapper">
+                            <div class="score-value animated-score" id="zhengScore">0</div>
+                        </div>
+                    </div>
+                    <div class="battle-progress">
+                        <div class="battle-progress-bar" id="battleProgressBar">
+                            <div class="battle-progress-left" id="battleProgressLeft"></div>
+                            <div class="battle-progress-right" id="battleProgressRight"></div>
+                        </div>
+                    </div>
+                    <div class="battle-side battle-side-right">
+                        <div class="battle-label">反方</div>
+                        <div class="battle-score-wrapper">
+                            <div class="score-value animated-score" id="fanScore">0</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="total-score-display">
+                    <span class="total-label">总票数：</span>
+                    <span class="total-value animated-score" id="totalScore">0</span>
+                </div>
+            </div>
+        </div>
+
+        <div id="loading" class="loading">加载中...</div>
+        <div id="emptyState" class="empty-state" style="display: none;">
+            <p>暂无辩论赛数据</p>
+        </div>
+    </div>
+
+    <script>
+        let debates = [];
+        let currentDebateMarks = null;
+
+        async function loadDebates() {
+            try {
+                const response = await fetch('/api/get_debates');
+                const result = await response.json();
+                if (result.success) {
+                    debates = result.data;
+                    populateSelect();
+                    if (debates.length > 0) {
+                        loadDebate(debates[0].marks);
+                    } else {
+                        document.getElementById('loading').style.display = 'none';
+                        document.getElementById('emptyState').style.display = 'block';
+                    }
+                } else {
+                    showError('加载失败：' + result.error);
+                }
+            } catch (error) {
+                showError('加载失败：' + error.message);
+            }
+        }
+
+        function populateSelect() {
+            const select = document.getElementById('debateSelect');
+            select.innerHTML = '<option value="">请选择...</option>';
+            debates.forEach((debate) => {
+                const option = document.createElement('option');
+                option.value = debate.marks;
+                option.textContent = debate.totalques || debate.marks || '未命名';
+                select.appendChild(option);
+            });
+        }
+
+        /**
+         * 加载单个辩论赛
+         */
+        function loadDebate(marks) {
+            if (marks === undefined || marks === '') {
+                marks = document.getElementById('debateSelect').value;
+                if (marks === '') return;
+            }
+
+            const debate = debates.find(d => d.marks === marks);
+            if (!debate) return;
+
+            currentDebateMarks = marks;
+
+            document.getElementById('debateContent').style.display = 'block';
+            document.getElementById('loading').style.display = 'none';
+            document.getElementById('emptyState').style.display = 'none';
+
+            document.getElementById('totalTopic').textContent = debate.totalques || '辩题未设置';
+
+            const zhengScore = debate.zhengscore || 0;
+            const fanScore = debate.fanscore || 0;
+            const totalScore = zhengScore + fanScore;
+            const status = debate.status || 'pending';
+
+            document.getElementById('zhengScore').textContent = zhengScore;
+            document.getElementById('fanScore').textContent = fanScore;
+            document.getElementById('totalScore').textContent = totalScore;
+
+            const statusBanner = document.getElementById('votingStatusBanner');
+            if (status === 'voting') {
+                statusBanner.textContent = '投票进行中';
+                statusBanner.style.color = '#2ecc71';
+            } else if (status === 'closed') {
+                statusBanner.textContent = '投票已结束';
+                statusBanner.style.color = '#e74c3c';
+            } else {
+                statusBanner.textContent = '投票未开始';
+                statusBanner.style.color = '#999';
+            }
+
+            updateBattleBar(zhengScore, fanScore);
+            document.getElementById('debateSelect').value = marks;
+        }
+
+        /**
+         * 带动画更新票数
+         */
+        function updateScoreWithAnimation(elementId, newValue, oldValue) {
+            const element = document.getElementById(elementId);
+            if (!element) return;
+
+            const newNum = parseInt(newValue) || 0;
+            const oldNum = parseInt(oldValue) || 0;
+
+            if (newNum !== oldNum) {
+                element.classList.add('score-update');
+                setTimeout(() => {
+                    element.textContent = newNum;
+                    element.classList.remove('score-update');
+                }, 150);
+            } else {
+                element.textContent = newNum;
+            }
+        }
+
+        /**
+         * 更新对抗条
+         */
+        function updateBattleBar(zhengScore, fanScore) {
+            const total = zhengScore + fanScore;
+            if (total === 0) {
+                document.getElementById('battleProgressLeft').style.width = '50%';
+                document.getElementById('battleProgressRight').style.width = '50%';
+                return;
+            }
+            document.getElementById('battleProgressLeft').style.width = (zhengScore / total * 100) + '%';
+            document.getElementById('battleProgressRight').style.width = (fanScore / total * 100) + '%';
+        }
+
+        /**
+         * 刷新票数
+         */
+        async function refreshScores() {
+            if (!currentDebateMarks) return;
+
+            try {
+                const response = await fetch('/api/get_debate/' + currentDebateMarks);
+                const result = await response.json();
+
+                if (result.success) {
+                    const debate = result.data;
+                    const zhengScore = debate.zhengscore || 0;
+                    const fanScore = debate.fanscore || 0;
+                    const totalScore = zhengScore + fanScore;
+                    const status = debate.status || 'pending';
+
+                    const oldZheng = parseInt(document.getElementById('zhengScore').textContent) || 0;
+                    const oldFan = parseInt(document.getElementById('fanScore').textContent) || 0;
+                    const oldTotal = parseInt(document.getElementById('totalScore').textContent) || 0;
+
+                    updateScoreWithAnimation('zhengScore', zhengScore, oldZheng);
+                    updateScoreWithAnimation('fanScore', fanScore, oldFan);
+                    updateScoreWithAnimation('totalScore', totalScore, oldTotal);
+
+                    updateBattleBar(zhengScore, fanScore);
+
+                    const statusBanner = document.getElementById('votingStatusBanner');
+                    if (status === 'voting') {
+                        statusBanner.textContent = '投票进行中';
+                        statusBanner.style.color = '#2ecc71';
+                    } else if (status === 'closed') {
+                        statusBanner.textContent = '投票已结束';
+                        statusBanner.style.color = '#e74c3c';
+                    } else {
+                        statusBanner.textContent = '投票未开始';
+                        statusBanner.style.color = '#999';
+                    }
+
+                    const index = debates.findIndex(d => d.marks === currentDebateMarks);
+                    if (index >= 0) debates[index] = debate;
+                }
+            } catch (error) {
+                console.error('刷新失败：', error);
+            }
+        }
+
+        function showError(message) {
+            document.getElementById('loading').innerHTML = `<div class="alert alert-error">${message}</div>`;
+        }
+
+        window.onload = function() {
+            loadDebates();
+            setInterval(() => {
+                if (currentDebateMarks) refreshScores();
+            }, 3000);
+        };
+    </script>
+</body>
+</html>

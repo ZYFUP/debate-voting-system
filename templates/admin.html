@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>辩论赛管理 - 经济学院</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <nav class="navbar">
+        <div class="container">
+            <h1>经济学院辩论赛</h1>
+        </div>
+    </nav>
+
+    <div class="container">
+        <!-- 密码验证界面 -->
+        <div id="passwordLock" class="card">
+            <h2 class="card-title">管理权限验证</h2>
+            <div class="form-group">
+                <label>请输入管理密码：</label>
+                <input type="password" id="adminPassword" placeholder="请输入密码" autocomplete="off">
+            </div>
+            <div class="form-group">
+                <label>请输入验证码：</label>
+                <div style="display: flex; align-items: center; gap: 10px;">
+                    <input type="text" id="captchaInput" placeholder="验证码" autocomplete="off" style="width: 120px;">
+                    <img id="captchaImage" src="/api/captcha" alt="验证码" onclick="refreshCaptcha()" style="cursor: pointer; vertical-align: middle;" title="点击刷新">
+                </div>
+                <div id="passwordError" style="color: #ff6b6b; margin-top: 10px; display: none;"></div>
+            </div>
+            <div class="btn-group">
+                <button class="btn btn-primary" onclick="verifyPassword()">验证</button>
+            </div>
+        </div>
+
+        <!-- 管理界面（初始隐藏） -->
+        <div id="adminContent" class="card" style="display: none;">
+            <h2 class="card-title">辩论赛管理</h2>
+
+            <div class="btn-group">
+                <button class="btn btn-primary" onclick="showCreateForm()">创建新辩论赛</button>
+                <button class="btn" onclick="loadDebates()">刷新列表</button>
+                <button class="btn" onclick="lockAdmin()">锁定</button>
+            </div>
+
+            <!-- 创建/编辑表单 -->
+            <div id="debateForm" class="card" style="display: none; margin-top: 20px;">
+                <h3 id="formTitle">创建辩论赛</h3>
+                <form id="debateFormContent" onsubmit="saveDebate(event)">
+                    <input type="hidden" id="formMarks" name="marks">
+                    <div class="form-group">
+                        <label>辩论题目：</label>
+                        <input type="text" id="totalques" name="totalques" required>
+                    </div>
+                    <div class="form-group">
+                        <label>存档名（标识）：</label>
+                        <input type="text" id="marks" name="marks" placeholder="留空将自动生成">
+                    </div>
+                    <div class="btn-group">
+                        <button type="submit" class="btn btn-primary">保存</button>
+                        <button type="button" class="btn" onclick="hideForm()">取消</button>
+                    </div>
+                </form>
+            </div>
+
+            <!-- 辩论赛列表 -->
+            <div id="debatesList" class="table-container" style="margin-top: 30px;">
+                <div id="loading" class="loading">加载中...</div>
+                <div id="emptyState" class="empty-state" style="display: none;">
+                    <p>暂无辩论赛数据</p>
+                </div>
+            </div>
+
+            <div id="message" style="display: none;"></div>
+        </div>
+    </div>
+
+    <script>
+        let debates = [];
+
+        /**
+         * 检查管理员登录状态（通过后端session验证）
+         */
+        async function checkUnlocked() {
+            try {
+                const response = await fetch('/api/check_admin');
+                const result = await response.json();
+                if (result.is_admin) {
+                    showAdminContent();
+                    loadDebates();
+                } else {
+                    showPasswordLock();
+                    refreshCaptcha();
+                }
+            } catch (error) {
+                showPasswordLock();
+                refreshCaptcha();
+            }
+        }
+
+        function showPasswordLock() {
+            document.getElementById('passwordLock').style.display = 'block';
+            document.getElementById('adminContent').style.display = 'none';
+            document.getElementById('adminPassword').value = '';
+            document.getElementById('captchaInput').value = '';
+            document.getElementById('passwordError').style.display = 'none';
+        }
+
+        function showAdminContent() {
+            document.getElementById('passwordLock').style.display = 'none';
+            document.getElementById('adminContent').style.display = 'block';
+        }
+
+        function refreshCaptcha() {
+            document.getElementById('captchaImage').src = '/api/captcha?' + Date.now();
+        }
+
+        /**
+         * 验证管理员密码
+         */
+        async function verifyPassword() {
+            const password = document.getElementById('adminPassword').value;
+            const captcha = document.getElementById('captchaInput').value;
+            const errorDiv = document.getElementById('passwordError');
+
+            if (!password || !captcha) {
+                errorDiv.textContent = '请输入密码和验证码';
+                errorDiv.style.display = 'block';
+                return;
+            }
+
+            try {
+                const response = await fetch('/api/verify_password', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ password, captcha })
+                });
+                const result = await response.json();
+
+                if (result.success) {
+                    errorDiv.style.display = 'none';
+                    showAdminContent();
+                    loadDebates();
+                } else {
+                    errorDiv.textContent = result.error || '验证失败';
+                    errorDiv.style.display = 'block';
+                    document.getElementById('adminPassword').value = '';
+                    document.getElementById('captchaInput').value = '';
+                    document.getElementById('adminPassword').focus();
+                    refreshCaptcha();
+                }
+            } catch (error) {
+                errorDiv.textContent = '验证失败，请重试';
+                errorDiv.style.display = 'block';
+                document.getElementById('adminPassword').value = '';
+                document.getElementById('adminPassword').focus();
+                refreshCaptcha();
+            }
+        }
+
+        function lockAdmin() {
+            document.getElementById('adminContent').style.display = 'none';
+            document.getElementById('passwordLock').style.display = 'block';
+            document.getElementById('adminPassword').value = '';
+            document.getElementById('captchaInput').value = '';
+            refreshCaptcha();
+        }
+
+        document.addEventListener('keypress', function(e) {
+            if ((e.target.id === 'adminPassword' || e.target.id === 'captchaInput') && e.key === 'Enter') {
+                verifyPassword();
+            }
+        });
+
+        /**
+         * 加载所有辩论赛
+         */
+        async function loadDebates() {
+            try {
+                const response = await fetch('/api/get_debates');
+                const result = await response.json();
+                if (result.success) {
+                    debates = result.data;
+                    renderDebatesList();
+                } else {
+                    showMessage('加载失败：' + result.error, 'error');
+                }
+            } catch (error) {
+                showMessage('加载失败：' + error.message, 'error');
+            }
+        }
+
+        /**
+         * 渲染辩论赛列表
+         */
+        function renderDebatesList() {
+            const container = document.getElementById('debatesList');
+            const loading = document.getElementById('loading');
+            const emptyState = document.getElementById('emptyState');
+
+            if (loading) loading.style.display = 'none';
+            if (emptyState) emptyState.style.display = 'none';
+
+            if (debates.length === 0) {
+                if (emptyState) emptyState.style.display = 'block';
+                return;
+            }
+
+            const statusMap = {
+                'pending': '<span style="color: #999;">未开始</span>',
+                'voting': '<span style="color: #2ecc71; font-weight: bold;">投票中</span>',
+                'closed': '<span style="color: #e74c3c;">已结束</span>'
+            };
+
+            let html = `
+                <table>
+                    <thead>
+                        <tr>
+                            <th>辩题</th>
+                            <th>正方票数</th>
+                            <th>反方票数</th>
+                            <th>总票数</th>
+                            <th>状态</th>
+                            <th>标识</th>
+                            <th>操作</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+            `;
+
+            debates.forEach((debate) => {
+                const total = (debate.zhengscore || 0) + (debate.fanscore || 0);
+                const safeMarks = String(debate.marks || '').replace(/'/g, "\\'").replace(/"/g, '&quot;');
+                const status = debate.status || 'pending';
+                const statusDisplay = statusMap[status] || status;
+
+                let voteControlBtn = '';
+                if (status === 'pending') {
+                    voteControlBtn = `<button class="btn" onclick="setVotingStatus('${safeMarks}', 'voting')" style="padding: 6px 12px; font-size: 14px; background: #2ecc71; color: white; border: none;">开始投票</button>`;
+                } else if (status === 'voting') {
+                    voteControlBtn = `<button class="btn" onclick="setVotingStatus('${safeMarks}', 'closed')" style="padding: 6px 12px; font-size: 14px; background: #e74c3c; color: white; border: none;">结束投票</button>`;
+                } else {
+                    voteControlBtn = `<button class="btn" onclick="setVotingStatus('${safeMarks}', 'voting')" style="padding: 6px 12px; font-size: 14px; background: #f39c12; color: white; border: none;">重新开始</button>`;
+                }
+
+                html += `
+                    <tr>
+                        <td>${escapeHtml(debate.totalques || '-')}</td>
+                        <td>${debate.zhengscore || 0}</td>
+                        <td>${debate.fanscore || 0}</td>
+                        <td>${total}</td>
+                        <td>${statusDisplay}</td>
+                        <td>${escapeHtml(debate.marks || '-')}</td>
+                        <td>
+                            <button class="btn" onclick="editDebate('${safeMarks}')" style="padding: 6px 12px; font-size: 14px;">编辑</button>
+                            <button class="btn btn-danger" onclick="deleteDebate('${safeMarks}')" style="padding: 6px 12px; font-size: 14px;">删除</button>
+                            <button class="btn" onclick="resetVotes('${safeMarks}')" style="padding: 6px 12px; font-size: 14px;">重置</button>
+                            ${voteControlBtn}
+                        </td>
+                    </tr>
+                `;
+            });
+
+            html += '</tbody></table>';
+            container.innerHTML = html;
+        }
+
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.appendChild(document.createTextNode(text));
+            return div.innerHTML;
+        }
+
+        function showCreateForm() {
+            document.getElementById('formTitle').textContent = '创建辩论赛';
+            document.getElementById('debateFormContent').reset();
+            document.getElementById('formMarks').value = '';
+            document.getElementById('debateForm').style.display = 'block';
+        }
+
+        function hideForm() {
+            document.getElementById('debateForm').style.display = 'none';
+        }
+
+        function editDebate(marks) {
+            const debate = debates.find(d => d.marks === marks);
+            if (!debate) return;
+            document.getElementById('formTitle').textContent = '编辑辩论赛';
+            document.getElementById('totalques').value = debate.totalques || '';
+            document.getElementById('marks').value = debate.marks || '';
+            document.getElementById('formMarks').value = debate.marks || '';
+            document.getElementById('debateForm').style.display = 'block';
+        }
+
+        async function saveDebate(event) {
+            event.preventDefault();
+            const formData = new FormData(event.target);
+            const data = {};
+            formData.forEach((value, key) => { data[key] = value; });
+
+            const marks = document.getElementById('formMarks').value;
+            const isEdit = marks !== '';
+
+            try {
+                const url = isEdit ? '/api/update_debate' : '/api/create_debate';
+                if (isEdit) data.marks = marks;
+
+                const response = await fetch(url, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(data)
+                });
+                const result = await response.json();
+
+                if (result.success) {
+                    showMessage(result.message, 'success');
+                    hideForm();
+                    loadDebates();
+                } else {
+                    showMessage('保存失败：' + result.error, 'error');
+                }
+            } catch (error) {
+                showMessage('保存失败：' + error.message, 'error');
+            }
+        }
+
+        async function deleteDebate(marks) {
+            if (!confirm('确定要删除这个辩论赛吗？此操作不可恢复！')) return;
+
+            try {
+                const response = await fetch('/api/delete_debate', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ marks })
+                });
+                const result = await response.json();
+
+                if (result.success) {
+                    showMessage(result.message, 'success');
+                    loadDebates();
+                } else {
+                    showMessage('删除失败：' + result.error, 'error');
+                }
+            } catch (error) {
+                showMessage('删除失败：' + error.message, 'error');
+            }
+        }
+
+        async function resetVotes(marks) {
+            if (!confirm('确定要重置票数吗？')) return;
+
+            try {
+                const response = await fetch('/api/reset_votes', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ marks })
+                });
+                const result = await response.json();
+
+                if (result.success) {
+                    showMessage(result.message, 'success');
+                    loadDebates();
+                } else {
+                    showMessage('重置失败：' + result.error, 'error');
+                }
+            } catch (error) {
+                showMessage('重置失败：' + error.message, 'error');
+            }
+        }
+
+        async function setVotingStatus(marks, status) {
+            const statusText = { voting: '开始', closed: '结束', pending: '重置' };
+            if (!confirm(`确定要${statusText[status] || status}投票吗？`)) return;
+
+            try {
+                const response = await fetch('/api/set_voting_status', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ marks, status })
+                });
+                const result = await response.json();
+
+                if (result.success) {
+                    showMessage(result.message, 'success');
+                    loadDebates();
+                } else {
+                    showMessage('设置失败：' + result.error, 'error');
+                }
+            } catch (error) {
+                showMessage('设置失败：' + error.message, 'error');
+            }
+        }
+
+        function showMessage(message, type) {
+            const messageDiv = document.getElementById('message');
+            messageDiv.className = `alert alert-${type}`;
+            messageDiv.textContent = message;
+            messageDiv.style.display = 'block';
+            setTimeout(() => { messageDiv.style.display = 'none'; }, 3000);
+        }
+
+        window.onload = function() { checkUnlocked(); };
+    </script>
+</body>
+</html>
